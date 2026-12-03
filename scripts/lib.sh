@@ -17,11 +17,26 @@ load_key() {
   [[ -n $key ]] || fail no-key "No access token set"
 }
 
-# Station IDs are numeric; anything else is treated as unset.
+# Tempest station and device IDs are 1 to 12 digits. Every ID goes through
+# this before it is put in a request URL, whether it came from the settings
+# or from an API response, so nothing else can reach the curl config.
+tempest_valid_id() {
+  [[ ${1:-} =~ ^[0-9]{1,12}$ ]]
+}
+
+# Prints the ID with whitespace trimmed when it is valid, and nothing (with
+# status 1) when it is not; callers treat that as unset.
 station_id() {
   local id
   id=$(tr -d '[:space:]' <<<"${1:-}")
-  [[ $id =~ ^[0-9]+$ ]] && echo "$id"
+  tempest_valid_id "$id" && echo "$id"
+}
+
+# A value is safe inside a quoted curl config string when it holds no quote,
+# backslash or control character (CR and LF included), so it can neither end
+# the string nor start another directive.
+curl_config_safe() {
+  [[ $1 != *[\"\\]* && $1 != *[[:cntrl:]]* ]]
 }
 
 # Units code (e, m or h, as in the WU plugin) to better_forecast's unit
@@ -41,7 +56,9 @@ max_bytes=1048576
 
 # GETs $api/$1 with the token appended and prints the body. The URL goes to
 # curl as a config file on stdin so the token never appears in the process
-# list. Sets $status to the HTTP status (000 when the request did not
+# list. The URL is refused before curl runs if it is not safe in that config
+# (see curl_config_safe), so a stray quote or newline can never add curl
+# directives. Sets $status to the HTTP status (000 when the request did not
 # complete) and $body to the response, both for the calling script.
 # The body is capped at $max_bytes twice over: curl's --max-filesize stops a
 # download that runs past it, and head -c stops reading there whatever curl
@@ -51,9 +68,11 @@ max_bytes=1048576
 request() {
   local out rc sep='?'
   [[ $1 == *\?* ]] && sep='&'
+  local url="$api/$1${sep}token=$key"
+  curl_config_safe "$url" || fail http "Refusing a request URL with quotes or control characters"
   # curl's exit code rides on the last line; 63 is --max-filesize tripping.
   out=$(
-    curl -s --max-time 15 --max-filesize "$max_bytes" -w '\n%{http_code}' -K - <<<"url = \"$api/$1${sep}token=$key\"" |
+    curl -s --max-time 15 --max-filesize "$max_bytes" -w '\n%{http_code}' -K - <<<"url = \"$url\"" |
       head -c "$((max_bytes + 5))"
     printf '\n%s' "${PIPESTATUS[0]}"
   )
