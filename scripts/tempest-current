@@ -17,6 +17,11 @@ source "$(dirname "$0")/lib.sh"
 station=$(station_id "$1")
 units="${2:-e}"
 device=$(station_id "${3:-}")
+# A device ID that is set but not 1 to 12 digits is refused rather than sent;
+# picking the station again in setup saves a good one.
+if [[ -z $device && -n ${3//[[:space:]]/} ]]; then
+  fail no-station "Sensor device ID must be 1 to 12 digits; pick your station again in setup"
+fi
 source=${4:-tempest}
 [[ $source == sensor ]] || source=tempest
 # A report older than this marks the station offline.
@@ -26,7 +31,10 @@ stale_after=900
 # stops rain readings at 2.355 V. 0 means the voltage reading itself failed.
 battery_low=2.41
 
-[[ -n $station ]] || fail no-station "No station selected"
+if [[ -z $station ]]; then
+  [[ -n ${1//[[:space:]]/} ]] && fail no-station "Station ID must be 1 to 12 digits; pick your station in setup"
+  fail no-station "No station selected"
+fi
 load_key
 
 request "observations/station/${station}"
@@ -49,6 +57,9 @@ device_body='{}'
 if [[ -z $device ]]; then
   request "stations/${station}"
   [[ $status == 200 ]] && device=$(jq -r 'first(.stations[0].devices[]? | select(.device_type == "ST") | .device_id) // empty' <<<"$body" 2>/dev/null)
+  # The ID from the API goes into the next request's URL, so it must be a
+  # plain number too; anything else just leaves the battery out.
+  tempest_valid_id "$device" || device=
 fi
 if [[ -n $device ]]; then
   request "observations/device/${device}"

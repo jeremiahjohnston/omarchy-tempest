@@ -21,16 +21,19 @@ max_name=80
 # shellcheck disable=SC2016
 jq -ce --argjson n "$max_stations" --argjson len "$max_name" '
 def text: if type == "string" then .[:$len] else null end;
+# Station and device IDs are 1 to 12 digits (as tempest_valid_id checks);
+# a station without one is left out and a sensor without one is null.
+def id: tostring | if test("\\A[0-9]{1,12}\\z") then . else null end;
 {
   ok: true,
-  stations: [.stations // [] | .[:$n][] | {
-    id: (.station_id | tostring),
+  stations: [.stations // [] | .[:$n][] | select(.station_id | id != null) | {
+    id: (.station_id | id),
     name: ((.public_name // .name) | text),
     stationName: (.name | text),
     lat: .latitude,
     lon: .longitude,
     timezone: (.timezone | text),
-    sensorDeviceId: (first(.devices[]? | select(.device_type == "ST") | .device_id | tostring) // null),
+    sensorDeviceId: (first(.devices[]? | select(.device_type == "ST") | .device_id | id) // null),
     sharesWithWu: .station_meta.share_with_wu
   }]
 }' <<<"$body" 2>/dev/null || fail http "Unexpected stations response"

@@ -107,6 +107,9 @@ On a vertical bar the degree sign is left off so three-digit readings fit.
   paste it into the setup form.
 - **"This token can't see any stations":** the token belongs to a different Tempest account
   from the station.
+- **"Station ID must be 1 to 12 digits" or "Sensor device ID must be 1 to 12 digits":** a
+  saved ID isn't a plain number, so the widget won't send it. Pick your station again in the
+  setup form, which saves both IDs fresh.
 - **The reading is dimmed and the panel says "offline since …":** the station hasn't reported
   for over 15 minutes. The widget shows the temperature Tempest's own station page shows
   instead, which Tempest estimates while the station is quiet (the tooltip and panel say

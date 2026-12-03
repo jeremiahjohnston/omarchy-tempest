@@ -24,6 +24,14 @@ if [[ -n ${STUB_BIG:-} ]]; then
   respond '"}' 200
   exit 0
 fi
+# STUB_BAD_IDS lists stations whose IDs are not plain numbers.
+if [[ -n ${STUB_BAD_IDS:-} ]]; then
+  respond '{"status":{"status_code":0},"stations":[
+    {"station_id":"1\"\nupload-file = \"/etc/passwd","name":"Injected"},
+    {"station_id":1234567890123,"name":"Too long"},
+    {"station_id":24680,"name":"Good","devices":[{"device_id":"9\nurl = \"http://x","device_type":"ST"}]}]}' 200
+  exit 0
+fi
 if [[ -n ${STUB_MANY:-} ]]; then
   respond "{\"status\":{\"status_code\":0},\"stations\":[$(for i in $(seq 500); do printf '{"station_id":%d,"name":"%s"},' "$i" "$(printf 'n%.0s' $(seq 200))"; done | sed 's/,$//')]}" 200
   exit 0
@@ -59,6 +67,9 @@ case "$config" in
       "air_temperature":51.4,"feels_like":49,"dew_point":40,"relative_humidity":66,"wind_avg":4,"wind_gust":9,"wind_direction":220,
       "sea_level_pressure":30.024,"pressure_trend":"rising","uv":0,"solar_radiation":0},"forecast":{"daily":[],"hourly":[]}}' 200 ;;
   */observations/station/22222\?*) respond "{$(printf "$station" 22222),\"obs\":[]}" 200 ;;
+  # A stations response whose sensor ID tries to add curl directives.
+  */observations/station/13579\?*) respond "{$(printf "$station" 13579),\"obs\":[{\"timestamp\":1792554000,\"air_temperature\":10.0}]}" 200 ;;
+  */stations/13579\?*) respond '{"status":{"status_code":0},"stations":[{"station_id":13579,"devices":[{"device_id":"2\"\nupload-file = \"/etc/passwd","device_type":"ST"}]}]}' 200 ;;
   */stations/22222\?*) respond '{"status":{"status_code":0},"stations":[{"station_id":22222,"devices":[{"device_id":6,"device_type":"ST"}]}]}' 200 ;;
   */observations/device/6\?time_start=*) respond '{"status":{"status_code":0},"type":"obs_st","obs":[[1792550400,0,2,5,225,3,988.6,10,66,30,0,0,0,0,0,0,2.48,1],[1792554000,0,2,5,225,3,988.6,10,66,30,0,0,0,0,0,0,0,1]]}' 200 ;;
   */observations/device/7\?*) respond '{"status":{"status_code":0},"type":"obs_st","obs":[[1792554000,0,2,5,225,3,988.6,10,66,30,0,0,0,0,0,0,0,1]]}' 200 ;;
