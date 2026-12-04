@@ -86,8 +86,12 @@ fi
 # sensor's last obs_st row is used instead, and missing too when the station
 # has never reported.
 # The $ names are jq variables, not shell ones.
+# Responses reach jq through --slurpfile and a process substitution, never as
+# arguments: the process list is readable by other local accounts, and the
+# station record holds its precise location. Only small scalars go in argv.
 # shellcheck disable=SC2016
-out=$(TZ=$tz jq -ce --arg u "$units" --argjson dev "$device_body" --argjson battery "$battery" --arg batteryEpoch "$battery_epoch" --argjson low "$battery_low" --argjson now "${TEMPEST_NOW:-$(date +%s)}" --argjson stale "$stale_after" '
+out=$(TZ=$tz jq -ce --arg u "$units" --slurpfile devs <(printf '%s' "$device_body") --argjson battery "$battery" --arg batteryEpoch "$battery_epoch" --argjson low "$battery_low" --argjson now "${TEMPEST_NOW:-$(date +%s)}" --argjson stale "$stale_after" '
+  $devs[0] as $dev |
   def r($d): if . == null then null else (. * pow(10; $d) | round) / pow(10; $d) end;
   def temp: if . == null then null elif $u == "e" then . * 9 / 5 + 32 else . end | r(1);
   def speed: if . == null then null elif $u == "m" then . * 3.6 else . * 2.23694 end | r(1);
@@ -174,7 +178,8 @@ forecast() {
 # sensorTemp and sensorHumidity. Anything missing keeps the sensor's value.
 if [[ $source == tempest && -n $out ]] && ! jq -e '.stale' <<<"$out" >/dev/null 2>&1 && forecast; then
   # shellcheck disable=SC2016
-  corrected=$(jq -ce --argjson base "$out" --argjson now "${TEMPEST_NOW:-$(date +%s)}" --argjson stale "$stale_after" '
+  corrected=$(jq -ce --slurpfile bases <(printf '%s' "$out") --argjson now "${TEMPEST_NOW:-$(date +%s)}" --argjson stale "$stale_after" '
+    $bases[0] as $base |
     def r($d): (. * pow(10; $d) | round) / pow(10; $d);
     .current_conditions as $c
     | if ($c.air_temperature | type) != "number" or (($c.time | type) == "number" and ($now - $c.time) > $stale)
@@ -195,7 +200,8 @@ fi
 # Real readings take over again as soon as the station reports.
 if { [[ -z $out ]] || jq -e '.stale' <<<"$out" >/dev/null 2>&1; } && forecast; then
   # shellcheck disable=SC2016
-  estimate=$(TZ=$tz jq -ce --arg u "$units" --argjson base "${out:-null}" --argjson station "$station_body" '
+  estimate=$(TZ=$tz jq -ce --arg u "$units" --slurpfile bases <(printf '%s' "${out:-null}") --slurpfile stations <(printf '%s' "$station_body") '
+    $bases[0] as $base | $stations[0] as $station |
     def r($d): if . == null then null else (. * pow(10; $d) | round) / pow(10; $d) end;
     .current_conditions as $c
     | if ($c.air_temperature | type) != "number" then error("no conditions") else . end

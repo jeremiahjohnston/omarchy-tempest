@@ -64,6 +64,9 @@ max_bytes=1048576
 # download that runs past it, and head -c stops reading there whatever curl
 # does, so an oversized response is never held in memory. Either way it
 # fails with code too-large.
+# -q (which curl only honours as the first argument) skips ~/.curlrc and any
+# other default config, so options there (tracing, --insecure, a proxy) never
+# apply to a request that carries the token.
 # shellcheck disable=SC2034
 request() {
   local out rc sep='?'
@@ -72,7 +75,7 @@ request() {
   curl_config_safe "$url" || fail http "Refusing a request URL with quotes or control characters"
   # curl's exit code rides on the last line; 63 is --max-filesize tripping.
   out=$(
-    curl -s --max-time 15 --max-filesize "$max_bytes" -w '\n%{http_code}' -K - <<<"url = \"$url\"" |
+    curl -q -s --max-time 15 --max-filesize "$max_bytes" -w '\n%{http_code}' -K - <<<"url = \"$url\"" |
       head -c "$((max_bytes + 5))"
     printf '\n%s' "${PIPESTATUS[0]}"
   )
